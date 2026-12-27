@@ -1,13 +1,15 @@
 % verify_multisize.m
-% Reproducible MATLAB benchmark for:
+% Unified, self-contained MATLAB benchmark reproducing the experimental
+% tables and theoretical checks in:
 %   "Cryptanalysis of a dual-chaotic system image encryption scheme"
 %
 % Reproduces:
-%   1. Algorithm 1: generalized chosen-plaintext attack with direct
-%      label-to-position lookup (Horner's rule) for arbitrary dimensions
-%      L = M * N and pixel alphabet size A = 2^b (here 8-bit, A = 256).
-%   2. Multi-size grayscale benchmark (256x256, 128x512, 256x512, 512x512;
-%      avg. of 5 runs after JIT warm-up) reported in Table 3.
+%   1. Table 2: four standard 256x256 grayscale images (butterfly.png,
+%      Horse.png, Relief.png, Cameraman.png in this folder), measuring full
+%      encryption time, equivalent-key recovery time (Algorithm 1 including
+%      1+k oracle queries), target ciphertext decryption time, and MSE.
+%   2. Table 3: multi-size grayscale verification (256x256, 128x512,
+%      256x512, 512x512; avg. of 5 runs after JIT warm-up).
 %   3. Boundary-length checks L in {1, 256, 257, 65537} confirming
 %      Q(L, A) = 1 + ceil(log_A L) (Propositions 3.7 and 3.11).
 %   4. 3-round cascade collapse verification (R = 3 with distinct round
@@ -24,23 +26,45 @@ rng(42, 'twister');
 
 K1 = [0.2506, 4.0, 0.3245, 0.3125, 0.1045];
 K2 = [0.4506, 4.0, 0.6467, 0.3813, 0.2509];
+img_dir = fileparts(mfilename('fullpath'));
 
 % JIT warm-up
-run_single_bench('warmup', 64, 64, K1, K2, 1, false);
+run_image_bench('warmup', uint8(randi([0, 255], 1, 64*64)), 64, 64, K1, K2, 2, false);
 
-fprintf('=== MATLAB %s Multi-Size Benchmark (avg of 5 runs) ===\n', version);
+fprintf('=== UNIFIED MATLAB %s (avg of 5 runs after warm-up) ===\n', version);
+fprintf('--- TABLE 2: Four Standard 256x256 Grayscale Images ---\n');
+std_imgs = {
+    'Butterfly', 'butterfly.png';
+    'Horse',     'Horse.png';
+    'Relief',    'Relief.png';
+    'Cameraman', 'Cameraman.png';
+};
+for i = 1:size(std_imgs, 1)
+    label = std_imgs{i, 1};
+    I = imread(fullfile(img_dir, std_imgs{i, 2}));
+    if ndims(I) == 3
+        I = rgb2gray(I);
+    end
+    [M, N] = size(I);
+    p_vec = uint8(reshape(I.', 1, [])); % row-major per Eq. (5)
+    run_image_bench(label, p_vec, M, N, K1, K2, 5, true);
+end
+
+fprintf('--- TABLE 3: Multi-Size Grayscale Configurations ---\n');
 configs = {
     '256x256 grayscale', 256, 256;
     '128x512 grayscale', 128, 512;
     '256x512 grayscale', 256, 512;
     '512x512 grayscale', 512, 512;
 };
-
 for c = 1:size(configs, 1)
-    run_single_bench(configs{c,1}, configs{c,2}, configs{c,3}, K1, K2, 5, true);
+    M = configs{c, 2};
+    N = configs{c, 3};
+    p_vec = uint8(randi([0, 255], 1, M*N));
+    run_image_bench(configs{c, 1}, p_vec, M, N, K1, K2, 5, true);
 end
 
-fprintf('=== Boundary Checks ===\n');
+fprintf('--- BOUNDARY CHECKS ---\n');
 bounds = {
     '1x1 boundary',     1, 1;
     '16x16 boundary',   16, 16;
@@ -48,10 +72,13 @@ bounds = {
     '1x65537 boundary', 1, 65537;
 };
 for b = 1:size(bounds, 1)
-    run_single_bench(bounds{b,1}, bounds{b,2}, bounds{b,3}, K1, K2, 1, true);
+    M = bounds{b, 2};
+    N = bounds{b, 3};
+    p_vec = uint8(randi([0, 255], 1, M*N));
+    run_image_bench(bounds{b, 1}, p_vec, M, N, K1, K2, 1, true);
 end
 
-fprintf('=== 3-Round Cascade Collapse Verification ===\n');
+fprintf('--- 3-ROUND CASCADE COLLAPSE ---\n');
 K1_r = [
     0.2506, 4.0, 0.3245, 0.3125, 0.1045;
     0.3106, 4.0, 0.4123, 0.2789, 0.1934;
@@ -62,8 +89,8 @@ K2_r = [
     0.4806, 4.0, 0.5912, 0.4211, 0.3072;
     0.4206, 4.0, 0.7123, 0.2954, 0.1823
 ];
-run_multiround_bench('256x256 3-round', 256, 256, K1_r, K2_r);
-run_multiround_bench('512x512 3-round', 512, 512, K1_r, K2_r);
+run_multiround_bench('256x256 3-round', 256, 256, K1_r, K2_r, 5);
+run_multiround_bench('512x512 3-round', 512, 512, K1_r, K2_r, 5);
 
 
 function z = gen_improved_logistic(key, L)
@@ -103,7 +130,7 @@ function c = oracle_encrypt(p_vec, ind, s)
     c = bitxor(r, s);
 end
 
-function [ek_d, g, k, queries, t_total, t_post] = cpa_recover(enc_fn, L, A)
+function [ek_d, g, k, queries, t_rec] = cpa_recover(enc_fn, L, A)
     t0 = tic;
     if L == 1
         k = 0;
@@ -114,31 +141,23 @@ function [ek_d, g, k, queries, t_total, t_post] = cpa_recover(enc_fn, L, A)
     ek_d = enc_fn(p0);
     queries = 1;
 
-    t_post = 0.0;
     if k == 0
-        tp = tic;
         g = 1;
-        t_post = t_post + toc(tp);
     else
-        tp = tic;
         P_imgs = zeros(k, L, 'uint8');
         tmp = 0:(L-1);
         for r = k:-1:1
             P_imgs(r, :) = uint8(mod(tmp, A));
             tmp = floor(tmp / A);
         end
-        t_post = t_post + toc(tp);
 
         D_imgs = zeros(k, L, 'uint8');
         for r = 1:k
             cr = enc_fn(P_imgs(r, :));
             queries = queries + 1;
-            tp = tic;
             D_imgs(r, :) = bitxor(cr, ek_d);
-            t_post = t_post + toc(tp);
         end
 
-        tp = tic;
         g = zeros(1, L);
         for j = 1:L
             val = 0;
@@ -147,43 +166,43 @@ function [ek_d, g, k, queries, t_total, t_post] = cpa_recover(enc_fn, L, A)
             end
             g(val + 1) = j;
         end
-        t_post = t_post + toc(tp);
     end
-    t_total = toc(t0);
+    t_rec = toc(t0);
 end
 
-function run_single_bench(name, M, N, K1, K2, n_runs, verbose)
+function run_image_bench(name, p_vec, M, N, K1, K2, n_runs, verbose)
     L = M * N;
     A = 256;
     [ind, s] = build_round_keys(K1, K2, L);
     enc_fn = @(p) oracle_encrypt(p, ind, s);
 
-    target = uint8(randi([0, 255], 1, L));
-    t_enc_sum = 0; t_tot_sum = 0; t_post_sum = 0; t_dec_sum = 0;
+    t_enc_full_sum = 0;
+    t_rec_sum = 0;
+    t_dec_sum = 0;
     for it = 1:n_runs
         te = tic;
-        C = enc_fn(target);
-        t_enc_sum = t_enc_sum + toc(te);
+        [ind_run, s_run] = build_round_keys(K1, K2, L);
+        C = oracle_encrypt(p_vec, ind_run, s_run);
+        t_enc_full_sum = t_enc_full_sum + toc(te);
 
-        [ek_d, g, k, Q, t_tot, t_post] = cpa_recover(enc_fn, L, A);
-        t_tot_sum = t_tot_sum + t_tot;
-        t_post_sum = t_post_sum + t_post;
+        [ek_d, g, k, Q, t_rec] = cpa_recover(enc_fn, L, A);
+        t_rec_sum = t_rec_sum + t_rec;
 
         td = tic;
         D = bitxor(C, ek_d);
         P_rec = D(g);
         t_dec_sum = t_dec_sum + toc(td);
 
-        assert(isequal(target, P_rec), 'Mismatch in %s', name);
+        assert(isequal(p_vec, P_rec), 'Mismatch in %s', name);
     end
-    mse = mean((double(target) - double(P_rec)).^2);
+    mse = mean((double(p_vec) - double(P_rec)).^2);
     if verbose
-        fprintf('%-20s | L=%6d | k=%d | Q=%d | t_rec_tot=%.4fs | t_rec_post=%.4fs | t_dec=%.4fs | t_enc=%.4fs | MSE=%.1f\n', ...
-            name, L, k, Q, t_tot_sum/n_runs, t_post_sum/n_runs, t_dec_sum/n_runs, t_enc_sum/n_runs, mse);
+        fprintf('%-20s | %dx%d | L=%6d | k=%d | Q=%d | t_enc=%.4fs | t_rec=%.4fs | t_dec=%.4fs | MSE=%.1f\n', ...
+            name, M, N, L, k, Q, t_enc_full_sum/n_runs, t_rec_sum/n_runs, t_dec_sum/n_runs, mse);
     end
 end
 
-function run_multiround_bench(name, M, N, K1_r, K2_r)
+function run_multiround_bench(name, M, N, K1_r, K2_r, n_runs)
     L = M * N;
     A = 256;
     R = size(K1_r, 1);
@@ -193,15 +212,21 @@ function run_multiround_bench(name, M, N, K1_r, K2_r)
         [inds{t}, masks{t}] = build_round_keys(K1_r(t,:), K2_r(t,:), L);
     end
     enc_fn = @(p) cascade_enc(p, inds, masks, R);
-    target = uint8(randi([0, 255], 1, L));
-    C = enc_fn(target);
-    [ek_d, g, k, Q, t_tot, ~] = cpa_recover(enc_fn, L, A);
-    D = bitxor(C, ek_d);
-    P_rec = D(g);
-    assert(isequal(target, P_rec), 'Multi-round mismatch in %s', name);
-    mse = mean((double(target) - double(P_rec)).^2);
-    fprintf('%-20s | R=%d | L=%6d | k=%d | Q=%d | t_rec_tot=%.4fs | MSE=%.1f\n', ...
-        name, R, L, k, Q, t_tot, mse);
+    p_vec = uint8(randi([0, 255], 1, L));
+    t_rec_sum = 0; t_dec_sum = 0;
+    for it = 1:n_runs
+        C = enc_fn(p_vec);
+        [ek_d, g, k, Q, t_rec] = cpa_recover(enc_fn, L, A);
+        td = tic;
+        D = bitxor(C, ek_d);
+        P_rec = D(g);
+        t_dec_sum = t_dec_sum + toc(td);
+        t_rec_sum = t_rec_sum + t_rec;
+        assert(isequal(p_vec, P_rec), 'Multi-round mismatch in %s', name);
+    end
+    mse = mean((double(p_vec) - double(P_rec)).^2);
+    fprintf('%-20s | R=%d | L=%6d | k=%d | Q=%d | t_rec=%.4fs | t_dec=%.4fs | MSE=%.1f\n', ...
+        name, R, L, k, Q, t_rec_sum/n_runs, t_dec_sum/n_runs, mse);
 end
 
 function x = cascade_enc(p, inds, masks, R)
