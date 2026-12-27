@@ -1,23 +1,23 @@
 clc, clear
 close all;
-% ÆÆÒë½âÃÜ³ÌĞò
-% Éú³É»ìãçĞòÁĞ z1 ºÍ z2
+% ç ´è¯‘è§£å¯†ç¨‹åº
+% ç”Ÿæˆæ··æ²Œåºåˆ— z1 å’Œ z2
 % z1 = improved_logistic_chaotic(4,7,0.2506,4,0.3245,0.3125,0.1045);
 % z2 = improved_logistic_chaotic(4,7,0.4506,4,0.6467,0.3813,0.2509);
 
-% ¶Ô z2 ½øĞĞ´¦Àí
-% z2 = mod(floor(z2 * 10^15), 256); % ¶Ô»ìãçĞòÁĞz2´¦Àí
+% å¯¹ z2 è¿›è¡Œå¤„ç†
+% z2 = mod(floor(z2 * 10^15), 256); % å¯¹æ··æ²Œåºåˆ—z2å¤„ç†
 tic;
 P1 = imread('C1.png');
 P2 = imread('C2.png');
-EK_D = imread('EK_D.png'); % À©É¢ÃØÔ¿
- P3 = imread('butterflyc.png'); % ´ı½âÃÜÍ¼Æ¬
-% P3 = imread('Horsec.png'); % ´ı½âÃÜÍ¼Æ¬
-% P3 = imread('Reliefc.png'); % ´ı½âÃÜÍ¼Æ¬
-% P3 = imread('Cameramanc.png'); % ´ı½âÃÜÍ¼Æ¬
+EK_D = imread('EK_D.png'); % æ‰©æ•£ç§˜é’¥
+ P3 = imread('butterflyc.png'); % å¾…è§£å¯†å›¾ç‰‡
+% P3 = imread('Horsec.png'); % å¾…è§£å¯†å›¾ç‰‡
+% P3 = imread('Reliefc.png'); % å¾…è§£å¯†å›¾ç‰‡
+% P3 = imread('Cameramanc.png'); % å¾…è§£å¯†å›¾ç‰‡
 figure(1);
 imshow(P3);
-% ×ª³ÉÒ»Î¬ÏòÁ¿ 
+% è½¬æˆä¸€ç»´å‘é‡ 
 P1 = P1(:);
 P2 = P2(:);
 EK_D = EK_D(:);
@@ -30,20 +30,20 @@ end
 for i = 1:256*256
 EK_S(i) = 256*double(P1s(i))+double(P2s(i));
 end
-[EK_SP,ind] = sort(EK_S); % ÕÒµ½ÖÃÂÒ¹ØÏµ
+[EK_SP,ind] = sort(EK_S); % æ‰¾åˆ°ç½®ä¹±å…³ç³»
 for i = 1:256*256
 P3r(i) = P3s(ind(i));
 end
-D1 = reshape(P1s, [256, 256]);  % ½«Ò»Î¬Êı¾İÖØ¹¹Îª256x256
-D2 = reshape(P2s, [256, 256]);  % ½«Ò»Î¬Êı¾İÖØ¹¹Îª256x256
-P3r = reshape(P3r, [256, 256])';  % ½«Ò»Î¬Êı¾İÖØ¹¹Îª256x256
+D1 = reshape(P1s, [256, 256]);  % å°†ä¸€ç»´æ•°æ®é‡æ„ä¸º256x256
+D2 = reshape(P2s, [256, 256]);  % å°†ä¸€ç»´æ•°æ®é‡æ„ä¸º256x256
+P3r = reshape(P3r, [256, 256])';  % å°†ä¸€ç»´æ•°æ®é‡æ„ä¸º256x256
 imwrite(D1,'D1.png');
 imwrite(D2,'D2.png');
 imwrite(P3r,'butterflyr.png');
 toc;
-% imwrite('Horser.png'); % ±£´æ½âÃÜÍ¼Æ¬
-% imwrite('Reliefr.png'); % ±£´æ½âÃÜÍ¼Æ¬
-% imwrite('Cameramanr.png'); % ±£½â¼ÓÃÜÍ¼Æ¬
+% imwrite('Horser.png'); % ä¿å­˜è§£å¯†å›¾ç‰‡
+% imwrite('Reliefr.png'); % ä¿å­˜è§£å¯†å›¾ç‰‡
+% imwrite('Cameramanr.png'); % ä¿è§£åŠ å¯†å›¾ç‰‡
 figure(2);
 imshow(D1);
 figure(3);
@@ -53,12 +53,12 @@ imshow(P3r);
 figure(5);
 P3r = double(P3r);
 histogram(P3r(:), 256, 'FaceColor', 'b', 'EdgeColor', 'b');
-xlabel('Pixel value','fontsize',22);  % ÉèÖÃºá×ø±ê
-ylabel('Frequency','fontsize',22);  % ÉèÖÃ×İ×ø±ê
+xlabel('Pixel value','fontsize',22);  % è®¾ç½®æ¨ªåæ ‡
+ylabel('Frequency','fontsize',22);  % è®¾ç½®çºµåæ ‡
 set(gca,'fontsize',22);
 % ylim([0 10*10e2]);
 
-% »ìãçÓ³Éäº¯Êı
+% æ··æ²Œæ˜ å°„å‡½æ•°
 % function Z_values = improved_logistic_chaotic(T1, T2, p, mu0, x0, y0, z0)
 %     mu = mu0;
 %     X_n = x0;
@@ -72,10 +72,10 @@ set(gca,'fontsize',22);
 %         Z_n1 = mu * Z_n * (1 - Z_n);
 %         if X_n <= p
 %             X_n1 = X_n / p;
-%             Y_n1 = p * X_n;
+%             Y_n1 = p * Y_n;
 %         else
 %             X_n1 = (X_n - p) / (1 - p);
-%             Y_n1 = Y_n * (1 - p) + 1 - p;
+%             Y_n1 = Y_n * (1 - p) + p;
 %         end
 %         
 %         X_n = X_n1;
